@@ -332,6 +332,7 @@
   .key.on{background:linear-gradient(180deg,#9cc4ff,#6ba2f5);color:#0d1219}
   .kbacts{flex:0 0 auto;display:flex;gap:10px}
   .kbacts button{flex:1;min-height:64px;padding:0 8px;font-size:20px;font-weight:700;background:linear-gradient(180deg,#31404f,#212b38)}
+  .kbacts .hidekb{background:linear-gradient(180deg,#9cc4ff,#6ba2f5);color:#0d1219}
   .kbacts .go{background:linear-gradient(180deg,#9cc4ff,#6ba2f5);color:#0d1219}
   .kbacts .echo{background:linear-gradient(180deg,#3aa08c,#237567)}
   .kb .press:hover,.press.key:hover{background:#ffe14d !important;color:#111 !important}
@@ -395,13 +396,13 @@
 
   /* colour families */
   .gaze .tile.alarm,.gaze .danger,.gaze .cmdrow button,.gaze .phrase .px{--c:var(--c-danger)}
-  .gaze .primary,.gaze .homebtn,.gaze .dock .ask,.gaze .awaybtns .b1,.gaze .kbacts .go,.gaze .kbside .hidekb,.gaze .composer button:not(.ghost){--c:var(--c-nav)}
+  .gaze .primary,.gaze .homebtn,.gaze .dock .ask,.gaze .awaybtns .b1,.gaze .kbacts .go,.gaze .hidekb,.gaze .composer button:not(.ghost){--c:var(--c-nav)}
   .gaze .chip,.gaze .kbacts .echo,.gaze .awaybtns .b2,.gaze .sent,.gaze .msg.ran{--c:var(--c-sys)}
   .gaze .word{--c:var(--c-set)}
   .gaze .setupbtn{--c:var(--c-apps)}
   .gaze .barbtn,.gaze .closebtn,.gaze .ghostbtn,.gaze .radio,.gaze .key,.gaze .kbside button,.gaze .kbacts button,.gaze .answer button,.gaze .stuck button,.gaze .awaybtns .b3,.gaze .dock .full,.gaze .composer button.ghost,.gaze .pics button{--c:var(--c-set)}
   .gaze .key{--c:var(--c-nav)}
-  .gaze .primary,.gaze .homebtn,.gaze .danger,.gaze .dock .ask,.gaze .awaybtns .b1,.gaze .kbacts .go,.gaze .kbacts .echo,.gaze .kbside .hidekb,.gaze .setupbtn{
+  .gaze .primary,.gaze .homebtn,.gaze .danger,.gaze .dock .ask,.gaze .awaybtns .b1,.gaze .kbacts .go,.gaze .kbacts .echo,.gaze .hidekb,.gaze .setupbtn{
     background:linear-gradient(155deg, color-mix(in srgb, var(--c) 58%, transparent), color-mix(in srgb, var(--c) 30%, transparent)), var(--btn-base);
     border-color:color-mix(in srgb, var(--c) 70%, transparent);color:var(--text);
   }
@@ -563,6 +564,14 @@
       <div class="radios" id="sayMode" style="gap:18px">
         <button type="button" class="primary press" data-saymode="pc" style="flex:1;min-height:96px;font-size:27px">💻 Speak on computer</button>
         <button type="button" class="primary press" data-saymode="alexa" style="flex:1;min-height:96px;font-size:27px;background:linear-gradient(180deg,#3aa08c,#237567);color:#fff">🔊 Speak on Alexa</button>
+      </div>
+      <div style="max-width:900px">
+        <p class="g-label" style="margin-bottom:10px">Voice speed</p>
+        <div class="radios" id="saySpeed" style="gap:14px">
+          <button type="button" class="radio press" data-speed="1" style="flex:1;min-height:80px;font-size:23px">🐇 Normal</button>
+          <button type="button" class="radio press" data-speed="2" style="flex:1;min-height:80px;font-size:23px">🐢 Slow</button>
+          <button type="button" class="radio press" data-speed="3" style="flex:1;min-height:80px;font-size:23px">🐌 Slower</button>
+        </div>
       </div>
       <div class="prow">
         <button type="button" class="press ghostbtn" id="phSave">⭐ Save as phrase</button>
@@ -740,7 +749,7 @@
   <div class="kbtop">
     <div class="kbtext" id="kbText" role="textbox" aria-readonly="true" aria-label="What you are writing"></div>
     <div class="kbside">
-      <button type="button" class="press hidekb" data-act="hide">Hide</button>
+      <button type="button" class="press hidekb" data-act="hide" style="flex:2;font-size:26px">⬅ Back</button>
       <button type="button" class="press" data-act="mode" id="kbMode">Talk</button>
     </div>
   </div>
@@ -748,6 +757,7 @@
   <div class="kbwords" id="kbWords"></div>
   <div class="kbkeys" id="kbKeys"></div>
   <div class="kbacts">
+    <button type="button" class="press hidekb" data-act="hide">⬅ Back</button>
     <button type="button" class="press go" data-act="speak">💻 Computer</button>
     <button type="button" class="press echo" data-act="echo">🔊 Alexa</button>
     <button type="button" class="press" data-act="claude">Ask Claude</button>
@@ -849,6 +859,7 @@
     if(!settings.vm || typeof settings.vm !== "object") settings.vm = {};
     if(!Array.isArray(settings.vm.rooms)) settings.vm.rooms = [];
     if(!settings.vm.alarmText) settings.vm.alarmText = "Alarm. I need help now, please come quickly.";
+    if([1,2,3].indexOf(settings.voiceSpeed) < 0) settings.voiceSpeed = 2; /* 1 normal, 2 slow, 3 slower */
     if(!settings.theme) settings.theme = "dark";
     if(typeof settings.gazeDwell !== "number") settings.gazeDwell = 0;
     var k = settings.kb || {};
@@ -1305,7 +1316,13 @@
   $("alarmGo").addEventListener("click", function(){
     if(vmReady() && settings.vm.alarm){
       setStatus("alarmStatus","Sending…");
-      fire(vmAnnounce(settings.vm.alarm, settings.vm.alarmText));
+      /* one call to the alarm speaker AND the all-speakers speaker, so whichever
+         Alexa routine is quicker raises the alarm first */
+      var devs = [settings.vm.alarm];
+      if(settings.vm.all && settings.vm.all !== settings.vm.alarm) devs.push(settings.vm.all);
+      fire(vmAnnounce(devs.join(","), settings.vm.alarmText));
+      if(settings.alarm) fire(settings.alarm);
+      voiceSpeak(settings.vm.alarmText);
       setTimeout(function(){ setStatus("alarmStatus","Alarm sent to every speaker. If they stay quiet, press again."); }, 700);
       return;
     }
@@ -1357,9 +1374,26 @@
     var base = addr
       .replace(/([?&])(speech|text|announcement)=[^&]*/gi,"$1")
       .replace(/[?&]+$/,"").replace(/&&+/g,"&").replace(/\?&/,"?");
-    fire(base + (base.indexOf("?")>-1?"&":"?") + "speech=" + encodeURIComponent(text));
+    fire(base + (base.indexOf("?")>-1?"&":"?") + "speech=" + encodeURIComponent(slowSSML(text)));
     return true;
   }
+  /* Alexa reads speech as SSML, so wrap it to slow it down */
+  function slowSSML(text){
+    var safe = String(text).replace(/&/g,"and").replace(/[<>]/g,"");
+    var rate = ["","medium","slow","x-slow"][settings.voiceSpeed || 2];
+    return rate === "medium" ? safe : '<prosody rate="' + rate + '">' + safe + '</prosody>';
+  }
+  function markSpeed(){
+    var all = $("saySpeed").querySelectorAll("[data-speed]");
+    for(var i=0;i<all.length;i++) all[i].setAttribute("aria-pressed", Number(all[i].getAttribute("data-speed")) === settings.voiceSpeed ? "true" : "false");
+  }
+  $("saySpeed").addEventListener("click", function(e){
+    var b = e.target.closest("[data-speed]"); if(!b) return;
+    settings.voiceSpeed = Number(b.getAttribute("data-speed"));
+    saveSettings(); markSpeed();
+    voiceSpeak("This is my voice speed.");
+    setStatus("sayStatus","Voice speed: " + b.textContent);
+  });
 
   function buildSayWhere(){
     var wrap = $("sayWhere"), v = settings.vm, list = [];
@@ -1386,6 +1420,7 @@
     });
   }
   function markSay(){
+    markSpeed();
     $("sayHint").textContent = "Phrases speak on the " + (settings.sayMode === "pc" ? "computer" : "Alexa") + ", the last one you used.";
   }
   function sayOut(text){
@@ -2169,6 +2204,7 @@
     try{
       var u = new SpeechSynthesisUtterance(text);
       u.lang = "en-GB";
+      u.rate = [1, 1, 0.8, 0.65][settings.voiceSpeed || 2];
       var v = speechSynthesis.getVoices().filter(function(x){ return /en[-_]GB/i.test(x.lang); })[0];
       if(v) u.voice = v;
       window.__hubUtter = u; /* keep a reference so Chrome does not drop it */
